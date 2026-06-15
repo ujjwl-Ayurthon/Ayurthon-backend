@@ -6,10 +6,8 @@ require('dotenv').config();
 
 const app = express();
 
-// REQUIRED: Trust Render reverse proxy - MUST be first
 app.set('trust proxy', 1);
 
-// CORS
 app.use(cors({
   origin: function(origin, callback) {
     if (!origin) return callback(null, true);
@@ -23,7 +21,6 @@ app.use(cors({
 
 app.use(express.json({ limit: '10mb' }));
 
-// Rate limiter - validate:false prevents X-Forwarded-For crash
 var limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 300,
@@ -31,35 +28,25 @@ var limiter = rateLimit({
 });
 app.use(limiter);
 
-// MongoDB
 mongoose.connect(process.env.MONGODB_URI)
   .then(function() { console.log('MongoDB Connected'); })
   .catch(function(err) { console.error('MongoDB Error:', err.message); });
 
-// ── ROUTES — flat file structure (no routes/ subfolder) ──────────────────────
-// admin.js is in ROOT, not routes/admin.js
-var adminRoute = require('./admin');
-app.use('/api/admin', adminRoute);
+// FLAT STRUCTURE — all files in root
+app.use('/api/admin',            require('./admin'));
+app.use('/api/questions',        require('./questions'));
+app.use('/api/students',         require('./students'));
+app.use('/api/results',          require('./results'));
+app.use('/api/student/dashboard',require('./studentDashboard'));
 
-var authRoute = require('./auth');
-app.use('/api/auth', authRoute.router || authRoute);
+// auth.js exports { router } or the router directly
+var authModule = require('./auth');
+app.use('/api/auth', authModule.router || authModule);
 
-var questionsRoute = require('./questions');
-app.use('/api/questions', questionsRoute);
+// tests.js — specific routes before dynamic /:id
+var testsModule = require('./tests');
+app.use('/api/tests', testsModule);
 
-var testsRoute = require('./tests');
-app.use('/api/tests', testsRoute);
-
-var resultsRoute = require('./results');
-app.use('/api/results', resultsRoute);
-
-var studentsRoute = require('./students');
-app.use('/api/students', studentsRoute);
-
-var studentDashRoute = require('./studentDashboard');
-app.use('/api/student/dashboard', studentDashRoute);
-
-// Health check
 app.get('/health', function(req, res) {
   res.json({ status: 'ok', time: new Date().toISOString() });
 });
