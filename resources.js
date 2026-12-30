@@ -1,5 +1,6 @@
 // resources.js — /api/resources
-// Public:  GET /            -> active books + papers for the landing page
+// Public:  GET /            -> active items for the landing page
+//                             { items: [...], books: [...], papers: [...] }  (books/papers kept for older frontends)
 // Admin:   GET /all, POST /, PUT /:id, DELETE /:id   (header: x-admin-token)
 var express  = require('express');
 var router   = express.Router();
@@ -35,6 +36,13 @@ function cleanBody(body, partial) {
     if (!isHttpUrl(body.url)) errors.push('Link http:// ya https:// se shuru hona chahiye.');
     else out.url = body.url.trim();
   }
+  if (body.samhita !== undefined) {
+    var samhita = (body.samhita || 'other').toString().trim().toLowerCase();
+    if (!/^[a-z0-9_-]{1,40}$/.test(samhita)) errors.push('Samhita key sirf a-z, 0-9, _ ya - ho sakta hai.');
+    else out.samhita = samhita;
+  } else if (!partial) {
+    out.samhita = 'other';
+  }
   if (body.subtitle !== undefined) out.subtitle = (body.subtitle || '').toString().trim().slice(0, 120);
   if (body.order !== undefined) {
     var order = parseInt(body.order, 10);
@@ -55,6 +63,7 @@ router.get('/', function(req, res) {
     .then(function(items) {
       res.json({
         success: true,
+        items:  items,
         books:  items.filter(function(r) { return r.kind === 'book'; }),
         papers: items.filter(function(r) { return r.kind === 'paper'; })
       });
