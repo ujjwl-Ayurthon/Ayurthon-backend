@@ -76,7 +76,7 @@ async function sendTestToChannel(test, testLink, channelIdOrName, customMessage)
     : '\n✅ <b>No Negative Marking</b>';
 
   // Use custom message if admin edited it, otherwise use default
-  const messageText = customMessage || `${typeEmoji[test.type] || '📝'} <b>Ayurthon — ${typeLabel[test.type] || 'Test'}</b>
+  const messageText = customMessage || `${typeEmoji[test.type] || '📝'} <b>Samhita Shots — ${typeLabel[test.type] || 'Test'}</b>
 
 📚 <b>${test.title}</b>
 ━━━━━━━━━━━━━━━━

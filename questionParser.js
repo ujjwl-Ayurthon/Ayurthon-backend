@@ -1,5 +1,5 @@
 /**
- * Ayurthon Question Parser
+ * Samhita Shots Question Parser
  * Parses bulk pasted questions in Hindi/Sanskrit/Devanagari
  * Supports: MCQ, Assertion-Reason, Match the Following
  */

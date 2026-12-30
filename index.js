@@ -38,6 +38,7 @@ app.use('/api/questions',        require('./questions'));
 app.use('/api/students',         require('./students'));
 app.use('/api/results',          require('./results'));
 app.use('/api/student/dashboard',require('./studentDashboard'));
+app.use('/api/resources',        require('./resources'));
 
 // auth.js exports { router } or the router directly
 var authModule = require('./auth');
