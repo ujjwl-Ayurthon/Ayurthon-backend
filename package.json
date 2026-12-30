@@ -1,7 +1,7 @@
 {
   "name": "ayurthon-backend",
   "version": "1.0.0",
-  "description": "Ayurthon CBT Platform Backend",
+  "description": "Samhita Shots CBT Platform Backend (formerly Ayurthon)",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
