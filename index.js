@@ -29,7 +29,13 @@ var limiter = rateLimit({
 app.use(limiter);
 
 mongoose.connect(process.env.MONGODB_URI)
-  .then(function() { console.log('MongoDB Connected'); })
+  .then(function() {
+    console.log('MongoDB Connected');
+    // Questions saved before bank tags existed get default tags once (safe to re-run)
+    return require('./questionTags').ensureQuestionDefaults(require('./Question'))
+      .then(function(n) { if (n) console.log('Question tags defaulted on ' + n + ' updates'); })
+      .catch(function(e) { console.error('Question defaults error:', e.message); });
+  })
   .catch(function(err) { console.error('MongoDB Error:', err.message); });
 
 // FLAT STRUCTURE — all files in root
@@ -39,6 +45,7 @@ app.use('/api/students',         require('./students'));
 app.use('/api/results',          require('./results'));
 app.use('/api/student/dashboard',require('./studentDashboard'));
 app.use('/api/resources',        require('./resources'));
+app.use('/api/daily-quiz',       require('./dailyQuiz'));
 
 // auth.js exports { router } or the router directly
 var authModule = require('./auth');
