@@ -49,6 +49,28 @@ const TAXONOMY = {
           'Uttara Sthan':   { label: 'उत्तर स्थान',    chapters: 50 }
         }
       },
+      'Kashyap Samhita': {
+        label: 'काश्यप संहिता',
+        sthan: {
+          'Sutra Sthan':    { label: 'सूत्र स्थान',    chapters: 30 },
+          'Nidan Sthan':    { label: 'निदान स्थान',   chapters: 8  },
+          'Viman Sthan':    { label: 'विमान स्थान',   chapters: 8  },
+          'Sharira Sthan':  { label: 'शरीर स्थान',    chapters: 8  },
+          'Indriya Sthan':  { label: 'इन्द्रिय स्थान', chapters: 12 },
+          'Chikitsa Sthan': { label: 'चिकित्सा स्थान', chapters: 30 },
+          'Siddhi Sthan':   { label: 'सिद्धि स्थान',  chapters: 12 },
+          'Kalpa Sthan':    { label: 'कल्प स्थान',    chapters: 12 },
+          'Khila Sthan':    { label: 'खिल स्थान',     chapters: 80 }
+        }
+      },
+      'Sharangdhar Samhita': {
+        label: 'शार्ङ्गधर संहिता',
+        sthan: {
+          'Purva Khanda':   { label: 'पूर्व खण्ड',   chapters: 7  },
+          'Madhyama Khanda':{ label: 'मध्यम खण्ड',  chapters: 12 },
+          'Uttara Khanda':  { label: 'उत्तर खण्ड',  chapters: 13 }
+        }
+      },
       'Madhav Nidan': {
         label: 'माधव निदान',
         sthan: {

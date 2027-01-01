@@ -1,16 +1,24 @@
 /**
  * Samhita Shots Question Parser
  * Parses bulk pasted questions in Hindi/Sanskrit/Devanagari
- * Supports: MCQ, Assertion-Reason, Match the Following
+ * Supports: One answer (mcq), Statement based, Assertion-Reason, Match the Following
+ * Optional tag lines inside a block (any order, after the options):
+ *   Type: statement | assertion_reason | match_following | one_answer
+ *   Shloka: Ch.Chi.3/36        (श्लोक:)
+ *   Difficulty: easy | medium | hard   (कठिनाई:)
+ *   Source: notes | pyq | book | other  (स्रोत:)
  */
+const { normalizeType, normalizeDifficulty, normalizeSource } = require('./questionTags');
 
 function detectQuestionType(text) {
-  const assertionKeywords = ['अभिकथन', 'assertion', 'तर्क', 'reason', 'कथन'];
-  const matchKeywords = ['सुमेलित', 'match', 'मिलान', 'column'];
-
   const lower = text.toLowerCase();
-  if (assertionKeywords.some(k => text.includes(k))) return 'assertion_reason';
+  // Assertion–Reason first: "अभिकथन" contains "कथन", so it must win over statement
+  if (text.includes('अभिकथन') || lower.includes('assertion') || /reason\s*\(\s*r\s*\)/i.test(text) ||
+      /तर्क\s*\(\s*(r|R|आर)\s*\)/.test(text)) return 'assertion_reason';
+  const matchKeywords = ['सुमेलित', 'match', 'मिलान', 'column', 'सूची-i', 'सूची i', 'list-i', 'list i'];
   if (matchKeywords.some(k => lower.includes(k))) return 'match_following';
+  // Statement based: "निम्नलिखित कथनों पर विचार करें", "Consider the following statements"
+  if (text.includes('कथन') || lower.includes('statement')) return 'statement';
   return 'mcq';
 }
 
@@ -42,6 +50,9 @@ function parseQuestions(rawText) {
   return { questions, errors, total: questions.length };
 }
 
+// Lines that belong to the end of a question block (never start a new question)
+const TAIL_LINE = /^(Answer|Ans|उत्तर|Explanation|Expl|व्याख्या|Reference|Ref|संदर्भ|Type|प्रकार|Shloka|Shlok|श्लोक|Difficulty|Level|कठिनाई|Source|स्रोत)\s*(ref|reference)?\s*[:\-]/i;
+
 function splitIntoBlocks(text) {
   const lines = text.split('\n');
   const blocks = [];
@@ -58,7 +69,7 @@ function splitIntoBlocks(text) {
         !line.startsWith('B.') && !line.startsWith('C.') &&
         !line.startsWith('D.') && !line.toLowerCase().startsWith('answer') &&
         !line.toLowerCase().startsWith('explanation') &&
-        !line.startsWith('Ans') && line.length > 5)
+        !line.startsWith('Ans') && !TAIL_LINE.test(line) && line.length > 5)
     );
 
     if (isNewQuestion && currentBlock.length > 0 && hasAnswerLine(currentBlock)) {
@@ -67,7 +78,8 @@ function splitIntoBlocks(text) {
     } else if (line === '' && currentBlock.length > 0 && hasAnswerLine(currentBlock)) {
       // Empty line after a complete block
       const nextNonEmpty = lines.slice(i + 1).find(l => l.trim() !== '');
-      if (nextNonEmpty && /^(Q\d+\.|Q\.\s|\d+\.\s|\d+\))/i.test(nextNonEmpty.trim())) {
+      if (nextNonEmpty && !TAIL_LINE.test(nextNonEmpty.trim()) &&
+          (/^(Q\d+\.|Q\.\s|\d+\.\s|\d+\)|Question\s*[:\-]|प्रश्न\s*[:\-])/i.test(nextNonEmpty.trim()))) {
         blocks.push(currentBlock.join('\n'));
         currentBlock = [];
       } else {
@@ -100,11 +112,25 @@ function parseBlock(block) {
   let correctAnswer = '';
   let explanation = '';
   let reference = '';
+  let explicitType = '';
+  let shlokaRef = '';
+  let difficulty = '';
+  let source = '';
   let parsingOptions = false;
   let parsingExplanation = false;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
+
+    // Tag lines — checked first so they never leak into question text or explanation
+    const typeLine = line.match(/^(Type|प्रकार)\s*[:\-]\s*(.+)$/i);
+    if (typeLine && normalizeType(typeLine[2])) { explicitType = normalizeType(typeLine[2]); continue; }
+    const shlokaLine = line.match(/^(Shloka|Shlok|श्लोक)\s*(ref|reference)?\s*[:\-]\s*(.+)$/i);
+    if (shlokaLine) { shlokaRef = shlokaLine[3].trim(); parsingExplanation = false; continue; }
+    const diffLine = line.match(/^(Difficulty|Level|कठिनाई)\s*[:\-]\s*(.+)$/i);
+    if (diffLine && normalizeDifficulty(diffLine[2])) { difficulty = normalizeDifficulty(diffLine[2]); continue; }
+    const srcLine = line.match(/^(Source|स्रोत)\s*[:\-]\s*(.+)$/i);
+    if (srcLine && normalizeSource(srcLine[2])) { source = normalizeSource(srcLine[2]); continue; }
 
     // Option lines
     if (/^A[\.\)]\s/.test(line)) { optionA = line.replace(/^A[\.\)]\s*/, '').trim(); parsingOptions = true; parsingExplanation = false; continue; }
@@ -145,8 +171,11 @@ function parseBlock(block) {
 
     // Otherwise it's part of the question text
     if (!parsingOptions) {
-      // Remove question number prefix
-      const cleaned = line.replace(/^(Q\d+\.|Q\.\s*|\d+[\.\)]\s*)/, '').trim();
+      // Remove question number prefix — only on the first line, so numbered
+      // statements (1. … 2. … 3. …) inside the question keep their numbers
+      const cleaned = questionLines.length === 0
+        ? line.replace(/^(Question\s*[:\-]\s*|प्रश्न\s*[:\-]\s*|Q\d+\.|Q\.\s*|\d+[\.\)]\s*)/i, '').trim()
+        : line;
       if (cleaned) questionLines.push(cleaned);
     }
   }
@@ -158,14 +187,18 @@ function parseBlock(block) {
   if (!optionA || !optionB || !optionC || !optionD) throw new Error('One or more options missing');
   if (!correctAnswer) throw new Error('Correct answer missing');
 
-  return {
+  const out = {
     text: questionText,
-    type: detectQuestionType(questionText),
+    type: explicitType || detectQuestionType(questionText),
     options: { A: optionA, B: optionB, C: optionC, D: optionD },
     correct_answer: correctAnswer,
     explanation: explanation.trim(),
     reference: reference.trim()
   };
+  if (shlokaRef)  out.shloka_ref = shlokaRef;
+  if (difficulty) out.difficulty = difficulty;
+  if (source)     out.source = source;
+  return out;
 }
 
-module.exports = { parseQuestions };
+module.exports = { parseQuestions, detectQuestionType };

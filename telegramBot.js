@@ -105,6 +105,94 @@ function getChannelList() {
   return getChannels();
 }
 
+// Strict lookup for the daily quiz: no silent fallback to another channel
+function findChannelStrict(channelIdOrName) {
+  const v = String(channelIdOrName || '').trim();
+  if (!v) return null;
+  const channels = getChannels();
+  const hit = channels.find(c => c.id === v || c.name.toLowerCase() === v.toLowerCase());
+  return hit ? hit.id : null;
+}
+
+function escapeHtml(s) {
+  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function cut(s, max) {
+  s = String(s || '').replace(/\s+\n/g, '\n').trim();
+  return s.length <= max ? s : s.slice(0, max - 1).trim() + '…';
+}
+
+// Telegram quiz poll limits: question ≤ 300, each option ≤ 100, explanation ≤ 200 chars (≤ 2 line breaks)
+const POLL_Q_MAX = 300, POLL_OPT_MAX = 100, POLL_EXPL_MAX = 200;
+const LETTERS = ['A', 'B', 'C', 'D'];
+const TYPE_LABEL = {
+  mcq: 'एक उत्तर', statement: 'कथन आधारित',
+  assertion_reason: 'अभिकथन–तर्क', match_following: 'सुमेलित करें'
+};
+
+// Build what will be sent for one question. If the question or any option is too long
+// for a poll (statement / match questions usually are), the full question goes first as
+// an HTML message and the poll carries only short options.
+function buildQuizPoll(q, index, total) {
+  const tag = '[' + (index + 1) + '/' + total + '] ';
+  const opts = LETTERS.map(k => String((q.options && q.options[k]) || '').trim());
+  const text = String(q.text || '').trim();
+  const optsFit = opts.every(o => o.length > 0 && o.length <= POLL_OPT_MAX);
+  const textFits = (tag + text).length <= POLL_Q_MAX;
+
+  let preMessage = null;
+  let question = tag + text;
+  let options = opts;
+  if (!textFits || !optsFit) {
+    const meta = [q.subject, q.sthan, q.adhyaya_no ? 'अध्याय ' + q.adhyaya_no : ''].filter(Boolean).join(' · ');
+    preMessage =
+      '<b>प्रश्न ' + (index + 1) + '/' + total + '</b>' + (TYPE_LABEL[q.type] ? ' · <i>' + TYPE_LABEL[q.type] + '</i>' : '') + '\n' +
+      (meta ? '<i>' + escapeHtml(meta) + '</i>\n' : '') + '\n' +
+      escapeHtml(text) + '\n\n' +
+      LETTERS.map((k, i) => '<b>' + k + '.</b> ' + escapeHtml(opts[i])).join('\n');
+    question = tag + 'ऊपर दिए प्रश्न का सही उत्तर चुनें 👆';
+    options = optsFit ? opts : LETTERS.map((k, i) => cut(k + '. ' + opts[i], POLL_OPT_MAX));
+  }
+
+  const explParts = [];
+  if (q.explanation) explParts.push(String(q.explanation).replace(/\n+/g, ' '));
+  if (q.shloka_ref) explParts.push('📖 ' + q.shloka_ref);
+  const explanation = cut(explParts.join(' '), POLL_EXPL_MAX);
+
+  return {
+    question_id: String(q._id),
+    pre_message: preMessage,
+    question: cut(question, POLL_Q_MAX),
+    options,
+    correct_option_id: LETTERS.indexOf(q.correct_answer),
+    explanation
+  };
+}
+
+async function sendQuizPoll(chatId, payload) {
+  if (!bot) throw new Error('Bot not initialized');
+  if (payload.pre_message) {
+    await bot.sendMessage(chatId, payload.pre_message, { parse_mode: 'HTML', disable_web_page_preview: true });
+  }
+  const extra = {
+    type: 'quiz',
+    is_anonymous: true,
+    correct_option_id: payload.correct_option_id
+  };
+  if (payload.explanation) extra.explanation = payload.explanation;
+  return bot.sendPoll(chatId, payload.question, payload.options.map(o => ({ text: o })), extra);
+}
+
+async function sendHtml(chatId, html) {
+  if (!bot) throw new Error('Bot not initialized');
+  return bot.sendMessage(chatId, html, { parse_mode: 'HTML', disable_web_page_preview: true });
+}
+
+// Tests only: swap in a fake bot
+function _setBotForTests(fake) { bot = fake; }
+function hasBot() { return !!bot; }
+
 async function sendMessage(chatId, message) {
   if (!bot) return;
   try {
@@ -114,4 +202,7 @@ async function sendMessage(chatId, message) {
   }
 }
 
-module.exports = { bot, sendTestToChannel, sendMessage, getChannelList };
+module.exports = {
+  bot, sendTestToChannel, sendMessage, getChannelList, resolveChannelId, findChannelStrict,
+  buildQuizPoll, sendQuizPoll, sendHtml, escapeHtml, hasBot, _setBotForTests
+};

@@ -133,9 +133,9 @@ router.post('/submit', async (req, res) => {
 
     // Fetch ALL 3 question detail arrays for result page
     const [wrongDetail, skippedDetail, correctDetail] = await Promise.all([
-      Question.find({ _id: { $in: wrongQuestions   } }).select('text options correct_answer explanation reference type'),
-      Question.find({ _id: { $in: skippedQuestions } }).select('text options correct_answer explanation reference type'),
-      Question.find({ _id: { $in: correctQuestions } }).select('text options correct_answer explanation reference type')
+      Question.find({ _id: { $in: wrongQuestions   } }).select('text options correct_answer explanation reference type shloka_ref subject sthan adhyaya_no'),
+      Question.find({ _id: { $in: skippedQuestions } }).select('text options correct_answer explanation reference type shloka_ref subject sthan adhyaya_no'),
+      Question.find({ _id: { $in: correctQuestions } }).select('text options correct_answer explanation reference type shloka_ref subject sthan adhyaya_no')
     ]);
 
     res.json({
@@ -280,9 +280,9 @@ router.get('/:result_id', async (req, res) => {
     const result = await Result.findById(req.params.result_id)
       .populate('student_id',       'name telegram_username')
       .populate('test_id',          'title type duration_minutes correct_marks negative_marks')
-      .populate('wrong_questions',   'text options correct_answer explanation reference type')
-      .populate('skipped_questions', 'text options correct_answer explanation reference type')
-      .populate('correct_questions', 'text options correct_answer explanation reference type');
+      .populate('wrong_questions',   'text options correct_answer explanation reference type shloka_ref subject sthan adhyaya_no')
+      .populate('skipped_questions', 'text options correct_answer explanation reference type shloka_ref subject sthan adhyaya_no')
+      .populate('correct_questions', 'text options correct_answer explanation reference type shloka_ref subject sthan adhyaya_no');
 
     if (!result) return res.status(404).json({ error: 'Result not found' });
     res.json({ success: true, result });
