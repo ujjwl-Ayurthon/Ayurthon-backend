@@ -296,11 +296,21 @@ router.post('/pick', adminAuth, async (req, res) => {
       if (exclude.length) match._id = { $nin: exclude };
       available[type] = await Question.countDocuments(match);
       if (!want) continue;
-      const picked = await Question.aggregate([
-        { $match: match },
-        { $sample: { size: want } },
-        { $project: { used_in_tests: 0 } }
-      ]);
+      // $sample can repeat a document in rare cases — de-duplicate and top up
+      const picked = [];
+      const seenIds = {};
+      for (let attempt = 0; attempt < 4 && picked.length < want && picked.length < available[type]; attempt++) {
+        const taken = exclude.concat(picked.map(function(q) { return q._id; }));
+        const batch = await Question.aggregate([
+          { $match: Object.assign({}, match, taken.length ? { _id: { $nin: taken } } : {}) },
+          { $sample: { size: want - picked.length } },
+          { $project: { used_in_tests: 0 } }
+        ]);
+        batch.forEach(function(q) {
+          const k = String(q._id);
+          if (!seenIds[k] && picked.length < want) { seenIds[k] = true; picked.push(q); }
+        });
+      }
       picked.forEach(function(q) { questions.push(q); });
       if (picked.length < want) shortfall[type] = want - picked.length;
     }
