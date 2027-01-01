@@ -4,6 +4,16 @@ const Result   = require('./Result');
 const Test     = require('./Test');
 const Student  = require('./Student');
 const Question = require('./Question');
+const { verifySessionToken } = require('./session');
+
+// Logged-in student (from x-student-token), or null
+async function studentFromToken(req) {
+  var t = req.headers['x-student-token'];
+  if (!t) return null;
+  var d = verifySessionToken(t);
+  if (!d) return null;
+  try { return await Student.findById(d.id); } catch (e) { return null; }
+}
 
 function adminAuth(req, res, next) {
   const token = req.headers['x-admin-token'] || req.headers['authorization']?.replace('Bearer ', '');
@@ -19,12 +29,13 @@ router.get('/check/:test_token/:telegram_username', async (req, res) => {
     const { test_token, telegram_username } = req.params;
     const cleanTg = telegram_username.toLowerCase().replace('@', '');
     const test    = await Test.findOne({ link_token: test_token });
-    if (!test) return res.json({ attempted: false });
-    const student = await Student.findOne({ telegram_username: cleanTg });
-    if (!student)  return res.json({ attempted: false });
+    if (!test) return res.json({ attempted: false, registered: null });
+    let student = await studentFromToken(req);
+    if (!student && cleanTg && cleanTg !== 'me') student = await Student.findOne({ telegram_username: cleanTg });
+    if (!student)  return res.json({ attempted: false, registered: false });
     const existing = await Result.findOne({ student_id: student._id, test_id: test._id });
-    if (existing)  return res.json({ attempted: true, result_id: existing._id });
-    res.json({ attempted: false });
+    if (existing)  return res.json({ attempted: true, registered: true, result_id: existing._id });
+    res.json({ attempted: false, registered: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -33,7 +44,9 @@ router.get('/check/:test_token/:telegram_username', async (req, res) => {
 // ── Submit Result ──────────────────────────────────────────
 router.post('/submit', async (req, res) => {
   try {
-    const { test_token, student_name, telegram_username, answers, time_taken_seconds } = req.body;
+    const { test_token, telegram_username, answers, time_taken_seconds } = req.body;
+    const tokenStudent = await studentFromToken(req);
+    const student_name = req.body.student_name || (tokenStudent ? tokenStudent.name : '');
 
     if (!test_token || !student_name || !answers) {
       return res.status(400).json({ error: 'Missing required fields' });
@@ -47,11 +60,15 @@ router.post('/submit', async (req, res) => {
       return res.status(403).json({ error: 'Test link expired hai' });
     }
 
-    const cleanTg = (telegram_username || '').toLowerCase().replace('@', '');
-    let student = await Student.findOne({ telegram_username: cleanTg });
+    // Logged-in student (Google or username) is used directly; otherwise the
+    // Telegram username typed on the test page must belong to a registered account.
+    let student = tokenStudent;
     if (!student) {
-      student = new Student({ name: student_name, telegram_username: cleanTg });
-      await student.save();
+      const cleanTg = (telegram_username || '').toLowerCase().replace('@', '').trim();
+      if (cleanTg) student = await Student.findOne({ telegram_username: cleanTg });
+    }
+    if (!student) {
+      return res.status(400).json({ error: 'Yeh Telegram username registered nahi hai. Pehle app mein login/register karein, phir test dein.' });
     }
 
     // DB duplicate protection

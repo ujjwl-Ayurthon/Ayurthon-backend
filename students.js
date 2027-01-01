@@ -13,9 +13,14 @@ function verifyAdmin(req, res, next) {
 router.get('/', verifyAdmin, async function(req, res) {
   try {
     var list = await Student.find({})
-      .select('name telegram_username avatar_color streak badges is_active attempts createdAt')
-      .sort({ createdAt: -1 });
-    res.json(list);
+      .select('name telegram_username email auth_provider google_sub avatar_color streak badges is_active attempts joined_at last_login_at')
+      .sort({ joined_at: -1 });
+    res.json(list.map(function(s) {
+      var o = s.toObject();
+      o.google_linked = !!o.google_sub;
+      delete o.google_sub;
+      return o;
+    }));
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }

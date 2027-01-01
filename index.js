@@ -31,6 +31,10 @@ app.use(limiter);
 mongoose.connect(process.env.MONGODB_URI)
   .then(function() {
     console.log('MongoDB Connected');
+    // Student login indexes (Google accounts may have no Telegram username)
+    require('./Student').ensureAuthIndexes()
+      .then(function(note) { if (note) console.log('Student indexes: ' + note); })
+      .catch(function(e) { console.error('Student index error:', e.message); });
     // Questions saved before bank tags existed get default tags once (safe to re-run)
     return require('./questionTags').ensureQuestionDefaults(require('./Question'))
       .then(function(n) { if (n) console.log('Question tags defaulted on ' + n + ' updates'); })
